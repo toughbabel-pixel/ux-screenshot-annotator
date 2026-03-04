@@ -4,10 +4,29 @@ import { Canvas, FabricImage, IText, Rect } from 'fabric';
 const CANVAS_WIDTH = 900;
 const CANVAS_HEIGHT = 600;
 
-export default function CanvasEditor({ imageSrc, tool, draftIssue, setIssues, fabricRef, addTextSignal }) {
+export default function CanvasEditor({
+  imageSrc,
+  tool,
+  draftIssue,
+  setIssues,
+  fabricRef,
+  addTextSignal,
+  onRectangleComplete
+}) {
   const canvasElementRef = useRef(null);
   const drawingRectRef = useRef(null);
   const startPointRef = useRef({ x: 0, y: 0 });
+  const isDrawingRef = useRef(false);
+  const toolRef = useRef(tool);
+  const draftIssueRef = useRef(draftIssue);
+
+  useEffect(() => {
+    toolRef.current = tool;
+  }, [tool]);
+
+  useEffect(() => {
+    draftIssueRef.current = draftIssue;
+  }, [draftIssue]);
 
   const syncIssuesFromCanvas = (canvas) => {
     const data = canvas
@@ -25,9 +44,9 @@ export default function CanvasEditor({ imageSrc, tool, draftIssue, setIssues, fa
   const applyMetadata = (obj) => {
     obj.data = {
       issueId: crypto.randomUUID(),
-      category: draftIssue.category,
-      severity: draftIssue.severity,
-      comment: draftIssue.comment
+      category: draftIssueRef.current.category,
+      severity: draftIssueRef.current.severity,
+      comment: draftIssueRef.current.comment
     };
   };
 
@@ -43,18 +62,21 @@ export default function CanvasEditor({ imageSrc, tool, draftIssue, setIssues, fa
     fabricRef.current = canvas;
 
     const onMouseDown = (event) => {
-      if (tool !== 'rect') return;
+      if (toolRef.current !== 'rect') return;
+
+      isDrawingRef.current = true;
       const pointer = canvas.getPointer(event.e);
       startPointRef.current = pointer;
 
       const rect = new Rect({
         left: pointer.x,
         top: pointer.y,
-        fill: 'rgba(239, 68, 68, 0.12)',
-        stroke: '#ef4444',
+        width: 0,
+        height: 0,
+        fill: 'transparent',
+        stroke: '#ff0000',
         strokeWidth: 2,
-        width: 1,
-        height: 1
+        selectable: true
       });
 
       applyMetadata(rect);
@@ -63,7 +85,8 @@ export default function CanvasEditor({ imageSrc, tool, draftIssue, setIssues, fa
     };
 
     const onMouseMove = (event) => {
-      if (!drawingRectRef.current || tool !== 'rect') return;
+      if (!isDrawingRef.current || !drawingRectRef.current || toolRef.current !== 'rect') return;
+
       const pointer = canvas.getPointer(event.e);
       const rect = drawingRectRef.current;
 
@@ -73,17 +96,32 @@ export default function CanvasEditor({ imageSrc, tool, draftIssue, setIssues, fa
         width: Math.abs(pointer.x - startPointRef.current.x),
         height: Math.abs(pointer.y - startPointRef.current.y)
       });
+
+      rect.setCoords();
       canvas.renderAll();
     };
 
     const onMouseUp = () => {
+      if (!isDrawingRef.current) return;
+
+      isDrawingRef.current = false;
       if (drawingRectRef.current) {
         if (drawingRectRef.current.width < 8 || drawingRectRef.current.height < 8) {
           canvas.remove(drawingRectRef.current);
+        } else {
+          drawingRectRef.current.set({
+            selectable: true,
+            evented: true,
+            hasControls: true
+          });
+          drawingRectRef.current.setCoords();
         }
+
         drawingRectRef.current = null;
         syncIssuesFromCanvas(canvas);
       }
+
+      onRectangleComplete();
     };
 
     canvas.on('mouse:down', onMouseDown);
@@ -93,7 +131,7 @@ export default function CanvasEditor({ imageSrc, tool, draftIssue, setIssues, fa
     canvas.on('object:removed', () => syncIssuesFromCanvas(canvas));
 
     return () => canvas.dispose();
-  }, []);
+  }, [onRectangleComplete]);
 
   useEffect(() => {
     const canvas = fabricRef.current;
@@ -105,7 +143,11 @@ export default function CanvasEditor({ imageSrc, tool, draftIssue, setIssues, fa
       obj.selectable = tool === 'select';
       obj.evented = true;
     });
-    canvas.discardActiveObject();
+
+    if (tool !== 'select') {
+      canvas.discardActiveObject();
+    }
+
     canvas.renderAll();
   }, [tool]);
 
@@ -131,7 +173,7 @@ export default function CanvasEditor({ imageSrc, tool, draftIssue, setIssues, fa
     };
 
     loadImage();
-  }, [imageSrc]);
+  }, [imageSrc, setIssues, fabricRef]);
 
   useEffect(() => {
     const canvas = fabricRef.current;

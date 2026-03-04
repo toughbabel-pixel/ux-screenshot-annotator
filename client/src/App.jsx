@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import CanvasEditor from './components/CanvasEditor';
 import IssueList from './components/IssueList';
@@ -18,6 +18,10 @@ export default function App() {
   const fabricRef = useRef(null);
 
   const uxScore = useMemo(() => Math.max(0, 100 - issues.length * 5), [issues.length]);
+
+  const handleRectangleComplete = useCallback(() => {
+    setTool('select');
+  }, []);
 
   const handleFocusIssue = (id) => {
     const canvas = fabricRef.current;
@@ -99,6 +103,7 @@ export default function App() {
             setIssues={setIssues}
             fabricRef={fabricRef}
             addTextSignal={addTextSignal}
+            onRectangleComplete={handleRectangleComplete}
           />
         </section>
       </main>
